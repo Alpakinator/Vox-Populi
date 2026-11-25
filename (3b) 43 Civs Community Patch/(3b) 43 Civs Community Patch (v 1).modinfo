@@ -24,7 +24,6 @@ If you downloaded this mod manually, see MANUAL INSTALL.txt for installation ins
   <References />
   <Blocks />
   <Files>
-    <File md5="314F159E85D3C21731FFB7FDBE86433A" import="1">AdvancedSetup.lua</File>
     <File md5="7C92BA045E418F56C52AFCFCC4106554" import="1">CvGameCore_Expansion2.dll</File>
   </Files>
 </Mod>
