@@ -6788,7 +6788,6 @@ CvFeatureInfo::CvFeatureInfo() :
 	m_piHillsYieldChange(NULL),
 	m_piCoastalLandYieldChange(NULL),
 	m_piFreshWaterChange(NULL),
-	m_ppiTechYieldChanges(NULL),
 	m_pi3DAudioScriptFootstepIndex(NULL),
 	m_pbTerrain(NULL)
 {
@@ -6801,10 +6800,6 @@ CvFeatureInfo::~CvFeatureInfo()
 	SAFE_DELETE_ARRAY(m_piHillsYieldChange);
 	SAFE_DELETE_ARRAY(m_piCoastalLandYieldChange);
 	SAFE_DELETE_ARRAY(m_piFreshWaterChange);
-	if(m_ppiTechYieldChanges != NULL)
-	{
-		CvDatabaseUtility::SafeDelete2DArray(m_ppiTechYieldChanges);
-	}
 	SAFE_DELETE_ARRAY(m_piEraYieldChange);
 	SAFE_DELETE_ARRAY(m_pi3DAudioScriptFootstepIndex);
 	SAFE_DELETE_ARRAY(m_pbTerrain);
@@ -7196,7 +7191,7 @@ bool CvFeatureInfo::CacheResults(Database::Results& kResults, CvDatabaseUtility&
 
 			const int yield = pResults->GetInt(2);
 
-			m_ppiTechYieldChanges[tech_idx][yield_idx] = yield;
+			m_ppiTechYieldChanges.Set(tech_idx, yield_idx, yield);
 		}
 	}
 
@@ -7379,7 +7374,6 @@ CvTerrainInfo::CvTerrainInfo() :
 	m_piHillsYieldChange(NULL),
 	m_piCoastalLandYieldChange(NULL),
 	m_piFreshWaterChange(NULL),
-	m_ppiTechYieldChanges(NULL),
 	m_pi3DAudioScriptFootstepIndex(NULL)
 {
 }
@@ -7391,10 +7385,6 @@ CvTerrainInfo::~CvTerrainInfo()
 	SAFE_DELETE_ARRAY(m_piHillsYieldChange);
 	SAFE_DELETE_ARRAY(m_piCoastalLandYieldChange);
 	SAFE_DELETE_ARRAY(m_piFreshWaterChange);
-	if (m_ppiTechYieldChanges != NULL)
-	{
-		CvDatabaseUtility::SafeDelete2DArray(m_ppiTechYieldChanges);
-	}
 	SAFE_DELETE_ARRAY(m_pi3DAudioScriptFootstepIndex);
 }
 //------------------------------------------------------------------------------
@@ -7637,7 +7627,7 @@ bool CvTerrainInfo::CacheResults(Database::Results& kResults, CvDatabaseUtility&
 
 			const int yield = pResults->GetInt(2);
 
-			m_ppiTechYieldChanges[tech_idx][yield_idx] = yield;
+			m_ppiTechYieldChanges.Set(tech_idx, yield_idx, yield);
 		}
 	}
 
@@ -9793,14 +9783,8 @@ CvModEventChoiceInfo::CvModEventChoiceInfo() :
 	 m_iRandomBarbs(0),
 	 m_piNumFreeUnits(NULL),
 	 m_piNumFreeSpecificUnits(NULL),
-	 m_ppiBuildingClassYield(NULL),
-	 m_ppiBuildingClassYieldModifier(NULL),
 	 m_iPlayerHappiness(0),
 	 m_iCityHappinessGlobal(0),
-	 m_ppiTerrainYield(NULL),
-	 m_ppiFeatureYield(NULL),
-	 m_ppiImprovementYield(NULL),
-	 m_ppiResourceYield(NULL),
 	 m_iBasicNeedsMedianModifierGlobal(0),
 	 m_iGoldMedianModifierGlobal(0),
 	 m_iScienceMedianModifierGlobal(0),
@@ -9864,13 +9848,6 @@ CvModEventChoiceInfo::~CvModEventChoiceInfo()
 	SAFE_DELETE_ARRAY(m_piConvertReligionPercent);
 	SAFE_DELETE_ARRAY(m_piCityYield);
 	SAFE_DELETE_ARRAY(m_pbParentEventIDs);
-	CvDatabaseUtility::SafeDelete2DArray(m_ppiBuildingClassYield);
-	CvDatabaseUtility::SafeDelete2DArray(m_ppiBuildingClassYieldModifier);
-	CvDatabaseUtility::SafeDelete2DArray(m_ppiTerrainYield);
-	CvDatabaseUtility::SafeDelete2DArray(m_ppiFeatureYield);
-	CvDatabaseUtility::SafeDelete2DArray(m_ppiSpecialistYield);
-	CvDatabaseUtility::SafeDelete2DArray(m_ppiImprovementYield);
-	CvDatabaseUtility::SafeDelete2DArray(m_ppiResourceYield);
 	SAFE_DELETE_ARRAY(m_paLinkerInfo);
 }
 //------------------------------------------------------------------------------
@@ -10532,7 +10509,7 @@ bool CvModEventChoiceInfo::CacheResults(Database::Results& kResults, CvDatabaseU
 			const int iYieldID = pResults->GetInt(1);
 			const int iYieldChange = pResults->GetInt(2);
 
-			m_ppiBuildingClassYield[BuildingClassID][iYieldID] = iYieldChange;
+			m_ppiBuildingClassYield.Set(BuildingClassID, iYieldID, iYieldChange);
 		}
 	}
 	//BuildingYieldModifierChanges
@@ -10554,7 +10531,7 @@ bool CvModEventChoiceInfo::CacheResults(Database::Results& kResults, CvDatabaseU
 			const int iYieldID = pResults->GetInt(1);
 			const int iYieldChange = pResults->GetInt(2);
 
-			m_ppiBuildingClassYieldModifier[BuildingClassID][iYieldID] = iYieldChange;
+			m_ppiBuildingClassYieldModifier.Set(BuildingClassID, iYieldID, iYieldChange);
 		}
 	}
 	
@@ -10577,7 +10554,7 @@ bool CvModEventChoiceInfo::CacheResults(Database::Results& kResults, CvDatabaseU
 			const int iYieldID = pResults->GetInt(1);
 			const int iYieldChange = pResults->GetInt(2);
 
-			m_ppiTerrainYield[TerrainID][iYieldID] = iYieldChange;
+			m_ppiTerrainYield.Set(TerrainID, iYieldID, iYieldChange);
 		}
 	}
 	//ImprovementYieldChanges
@@ -10599,7 +10576,7 @@ bool CvModEventChoiceInfo::CacheResults(Database::Results& kResults, CvDatabaseU
 			const int iYieldID = pResults->GetInt(1);
 			const int iYieldChange = pResults->GetInt(2);
 
-			m_ppiImprovementYield[ImprovementID][iYieldID] = iYieldChange;
+			m_ppiImprovementYield.Set(ImprovementID, iYieldID, iYieldChange);
 		}
 	}
 	//ResourceYieldChanges
@@ -10621,7 +10598,7 @@ bool CvModEventChoiceInfo::CacheResults(Database::Results& kResults, CvDatabaseU
 			const int iYieldID = pResults->GetInt(1);
 			const int iYieldChange = pResults->GetInt(2);
 
-			m_ppiResourceYield[ResourceID][iYieldID] = iYieldChange;
+			m_ppiResourceYield.Set(ResourceID, iYieldID, iYieldChange);
 		}
 	}
 	//FeatureYieldChanges
@@ -10643,7 +10620,7 @@ bool CvModEventChoiceInfo::CacheResults(Database::Results& kResults, CvDatabaseU
 			const int iYieldID = pResults->GetInt(1);
 			const int iYieldChange = pResults->GetInt(2);
 
-			m_ppiFeatureYield[FeatureID][iYieldID] = iYieldChange;
+			m_ppiFeatureYield.Set(FeatureID, iYieldID, iYieldChange);
 		}
 	}
 	//SpecialistYieldChanges
@@ -10665,7 +10642,7 @@ bool CvModEventChoiceInfo::CacheResults(Database::Results& kResults, CvDatabaseU
 			const int iYieldID = pResults->GetInt(1);
 			const int iYieldChange = pResults->GetInt(2);
 
-			m_ppiSpecialistYield[SpecialistID][iYieldID] = iYieldChange;
+			m_ppiSpecialistYield.Set(SpecialistID, iYieldID, iYieldChange);
 		}
 	}
 
@@ -11336,12 +11313,6 @@ CvModEventCityChoiceInfo::CvModEventCityChoiceInfo() :
 	 m_strEventChoiceSoundEffect(""),
 	 m_piCityYield(NULL),
 	 m_piCityYieldModifier(NULL),
-	 m_ppiBuildingClassYield(NULL),
-	 m_ppiBuildingClassYieldModifier(NULL),
-	 m_ppiTerrainYield(NULL),
-	 m_ppiFeatureYield(NULL),
-	 m_ppiImprovementYield(NULL),
-	 m_ppiResourceYield(NULL),
 	 m_pbParentEventIDs(NULL),
 	 m_iCityWideDestructionChance(0),
 	 m_iCityStrategicResourcePillage(0),
@@ -11462,13 +11433,6 @@ CvModEventCityChoiceInfo::~CvModEventCityChoiceInfo()
 	SAFE_DELETE_ARRAY(m_piYieldOnSpyKilled);
 	SAFE_DELETE_ARRAY(m_pbParentEventIDs);
 	SAFE_DELETE_ARRAY(m_piResourceChange);
-	CvDatabaseUtility::SafeDelete2DArray(m_ppiBuildingClassYield);
-	CvDatabaseUtility::SafeDelete2DArray(m_ppiBuildingClassYieldModifier);
-	CvDatabaseUtility::SafeDelete2DArray(m_ppiTerrainYield);
-	CvDatabaseUtility::SafeDelete2DArray(m_ppiFeatureYield);
-	CvDatabaseUtility::SafeDelete2DArray(m_ppiImprovementYield);
-	CvDatabaseUtility::SafeDelete2DArray(m_ppiResourceYield);
-	CvDatabaseUtility::SafeDelete2DArray(m_ppiSpecialistYield);
 	SAFE_DELETE_ARRAY(m_paCityLinkerInfo);
 }
 //------------------------------------------------------------------------------
@@ -12424,7 +12388,7 @@ bool CvModEventCityChoiceInfo::CacheResults(Database::Results& kResults, CvDatab
 			const int iYieldID = pResults->GetInt(1);
 			const int iYieldChange = pResults->GetInt(2);
 
-			m_ppiBuildingClassYield[BuildingClassID][iYieldID] = iYieldChange;
+			m_ppiBuildingClassYield.Set(BuildingClassID, iYieldID, iYieldChange);
 		}
 	}
 	//BuildingYieldModifierChanges
@@ -12446,7 +12410,7 @@ bool CvModEventCityChoiceInfo::CacheResults(Database::Results& kResults, CvDatab
 			const int iYieldID = pResults->GetInt(1);
 			const int iYieldChange = pResults->GetInt(2);
 
-			m_ppiBuildingClassYieldModifier[BuildingClassID][iYieldID] = iYieldChange;
+			m_ppiBuildingClassYieldModifier.Set(BuildingClassID, iYieldID, iYieldChange);
 		}
 	}
 	
@@ -12469,7 +12433,7 @@ bool CvModEventCityChoiceInfo::CacheResults(Database::Results& kResults, CvDatab
 			const int iYieldID = pResults->GetInt(1);
 			const int iYieldChange = pResults->GetInt(2);
 
-			m_ppiTerrainYield[TerrainID][iYieldID] = iYieldChange;
+			m_ppiTerrainYield.Set(TerrainID, iYieldID, iYieldChange);
 		}
 	}
 	//ImprovementYieldChanges
@@ -12491,7 +12455,7 @@ bool CvModEventCityChoiceInfo::CacheResults(Database::Results& kResults, CvDatab
 			const int iYieldID = pResults->GetInt(1);
 			const int iYieldChange = pResults->GetInt(2);
 
-			m_ppiImprovementYield[ImprovementID][iYieldID] = iYieldChange;
+			m_ppiImprovementYield.Set(ImprovementID, iYieldID, iYieldChange);
 		}
 	}
 	//ResourceYieldChanges
@@ -12513,7 +12477,7 @@ bool CvModEventCityChoiceInfo::CacheResults(Database::Results& kResults, CvDatab
 			const int iYieldID = pResults->GetInt(1);
 			const int iYieldChange = pResults->GetInt(2);
 
-			m_ppiResourceYield[ResourceID][iYieldID] = iYieldChange;
+			m_ppiResourceYield.Set(ResourceID, iYieldID, iYieldChange);
 		}
 	}
 	//FeatureYieldChanges
@@ -12535,7 +12499,7 @@ bool CvModEventCityChoiceInfo::CacheResults(Database::Results& kResults, CvDatab
 			const int iYieldID = pResults->GetInt(1);
 			const int iYieldChange = pResults->GetInt(2);
 
-			m_ppiFeatureYield[FeatureID][iYieldID] = iYieldChange;
+			m_ppiFeatureYield.Set(FeatureID, iYieldID, iYieldChange);
 		}
 	}
 	//SpecialistYieldChanges
@@ -12557,7 +12521,7 @@ bool CvModEventCityChoiceInfo::CacheResults(Database::Results& kResults, CvDatab
 			const int iYieldID = pResults->GetInt(1);
 			const int iYieldChange = pResults->GetInt(2);
 
-			m_ppiSpecialistYield[SpecialistID][iYieldID] = iYieldChange;
+			m_ppiSpecialistYield.Set(SpecialistID, iYieldID, iYieldChange);
 		}
 	}
 	

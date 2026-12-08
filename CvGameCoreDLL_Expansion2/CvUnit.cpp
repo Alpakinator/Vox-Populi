@@ -20402,13 +20402,10 @@ void CvUnit::setXY(int iX, int iY, bool bGroup, bool bUpdate, bool bShow, bool b
 
 	//sanity check
 	CvPlot* pNewPlot = GC.getMap().plot(iX, iY);
-	if (pNewPlot)
-	{
-		if ( !pNewPlot->needsEmbarkation(this) && isEmbarked() && !isCargo() )
-			setEmbarked(false);
-		if ( pNewPlot->needsEmbarkation(this) && CanEverEmbark() && !isEmbarked() && !isCargo() )
-			setEmbarked(true);
-	}
+	const bool bFlipEmbarked = pNewPlot && !isCargo() && (isEmbarked()
+		? !pNewPlot->needsEmbarkation(this)
+		: CanEverEmbark() && pNewPlot->needsEmbarkation(this));
+	const bool bDestinationEmbarked = bFlipEmbarked ? !isEmbarked() : isEmbarked();
 
 	if(pNewPlot != NULL && !bNoMove)
 	{
@@ -20485,7 +20482,8 @@ void CvUnit::setXY(int iX, int iY, bool bGroup, bool bUpdate, bool bShow, bool b
 									{
 										bool bDoCapture = false;
 										bool bDoEvade = false;
-										if (pLoopUnit->IsCivilianUnit() && pLoopUnit->CheckWithdrawal(*this) && pLoopUnit->DoFallBack(*this, true))
+										// Community Patch compares withdrawal speed with the attacker's movement on arrival.
+										if (pLoopUnit->IsCivilianUnit() && pLoopUnit->CheckWithdrawal(*this, bFlipEmbarked ? baseMoves(bDestinationEmbarked) : -1) && pLoopUnit->DoFallBack(*this, true))
 										{
 											bDoEvade = true;
 											CvNotifications* pNotification = GET_PLAYER(pLoopUnit->getOwner()).GetNotifications();
@@ -20610,6 +20608,10 @@ void CvUnit::setXY(int iX, int iY, bool bGroup, bool bUpdate, bool bShow, bool b
 			setLastMoveTurn(GC.getGame().getGameTurn());
 		}
 	}
+
+	// capture callbacks can change sight. Flip only after removing sight from the old plot.
+	if (bFlipEmbarked)
+		setEmbarked(bDestinationEmbarked);
 
 	if(pNewPlot != NULL)
 	{
@@ -22009,8 +22011,7 @@ void CvUnit::changeExperienceTimes100(int iChangeTimes100, int iMax, bool bFromC
 					{
 						setHasPromotion(eNewPromotion, true);
 
-						if (MOD_EVENTS_UNIT_UPGRADES)
-							GAMEEVENTINVOKE_HOOK(GAMEEVENT_UnitPromoted, getOwner(), GetID(), eNewPromotion);
+						GAMEEVENTINVOKE_HOOK(GAMEEVENT_UnitPromoted, getOwner(), GetID(), eNewPromotion);
 
 						if (kPlayer.GetID() == GC.getGame().getActivePlayer())
 						{
@@ -28368,7 +28369,13 @@ void CvUnit::setPromotionActive(PromotionTypes eIndex, bool bNewValue)
 	ChangeReligiousPressureModifier(thisPromotion.GetReligiousPressureModifier() * iChange);
 	ChangeCanHeavyChargeCount((thisPromotion.IsCanHeavyCharge()) ? iChange : 0);
 
+	// embarked sight range depends on this, so take the unit's sight off the map while it changes
+	const bool bRefreshEmbarkedSight = thisPromotion.GetEmbarkExtraVisibility() != 0 && isEmbarked() && plot() != NULL && canChangeVisibility();
+	if (bRefreshEmbarkedSight)
+		plot()->changeAdjacentSight(getTeam(), visibilityRange(), false, getSeeInvisibleType(), getFacingDirection(true), this);
 	ChangeEmbarkExtraVisibility((thisPromotion.GetEmbarkExtraVisibility()) * iChange);
+	if (bRefreshEmbarkedSight)
+		plot()->changeAdjacentSight(getTeam(), visibilityRange(), true, getSeeInvisibleType(), getFacingDirection(true), this);
 	ChangeEmbarkDefensiveModifier((thisPromotion.GetEmbarkDefenseModifier()) * iChange);
 	ChangeCapitalDefenseModifier((thisPromotion.GetCapitalDefenseModifier()) * iChange);
 	ChangeCapitalDefenseFalloff((thisPromotion.GetCapitalDefenseFalloff()) * iChange);
@@ -32014,7 +32021,7 @@ int CvUnit::GetNumFallBackPlotsAvailable(const CvUnit& attacker) const
 	return iFreeHexes;
 }
 
-int CvUnit::GetWithdrawChance(const CvUnit& attacker) const
+int CvUnit::GetWithdrawChance(const CvUnit& attacker, int iAttackerMoves) const
 {
 	VALIDATE_OBJECT();
 	int iWithdrawChance = getExtraWithdrawal();
@@ -32034,7 +32041,7 @@ int CvUnit::GetWithdrawChance(const CvUnit& attacker) const
 	{
 		// Does attacker have a greater speed than defender? Reduce withdrawal chance for each point the attacker is faster
 		int iDefenderMovementRange = baseMoves(isEmbarked());
-		int iAttackerMovementRange = attacker.baseMoves(attacker.isEmbarked());
+		int iAttackerMovementRange = iAttackerMoves >= 0 ? iAttackerMoves : attacker.baseMoves(attacker.isEmbarked());
 		if (iAttackerMovementRange > iDefenderMovementRange)
 			iWithdrawChance += (/*-20*/ GD_INT_GET(WITHDRAW_MOD_ENEMY_MOVES) * (iAttackerMovementRange - iDefenderMovementRange));
 
@@ -32044,10 +32051,10 @@ int CvUnit::GetWithdrawChance(const CvUnit& attacker) const
 }
 
 // returns true if the unit should withdraw from a melee attack
-bool CvUnit::CheckWithdrawal(const CvUnit& attacker) const
+bool CvUnit::CheckWithdrawal(const CvUnit& attacker, int iAttackerMoves) const
 {
 	VALIDATE_OBJECT();
-	int iWithdrawChance = GetWithdrawChance(attacker);
+	int iWithdrawChance = GetWithdrawChance(attacker, iAttackerMoves);
 	if (iWithdrawChance == 0)
 		return false;
 

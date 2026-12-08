@@ -849,6 +849,8 @@ void CvCity::init(int iID, PlayerTypes eOwner, int iX, int iY, bool bBumpUnits, 
 	}
 
 	// Update Proximity between this Player and all others
+	// The closest city map does not have this city yet (initCity marks it dirty only after init), so mark it dirty first
+	GC.getGame().SetClosestCityMapDirty();
 	kOwner.DoUpdateProximityToPlayers();
 
 	UpdateYieldsFromExistingFriendsAndAllies(false);
@@ -7146,7 +7148,7 @@ void CvCity::DoEventChoice(CityEventChoiceTypes eEventChoice, CityEventTypes eCi
 								{
 									pUnit->finishMoves();
 									//Lua Hook
-									GAMEEVENTINVOKE_HOOK(GAMEEVENT_EventUnitCreated, getOwner(), eEventChoice, pUnit);
+									GAMEEVENTINVOKE_HOOK(GAMEEVENT_EventUnitCreated, getOwner(), eEventChoice, pUnit->GetID());
 								}
 							}
 						}
@@ -7176,7 +7178,7 @@ void CvCity::DoEventChoice(CityEventChoiceTypes eEventChoice, CityEventTypes eCi
 							{
 								pUnit->finishMoves();
 								//Lua Hook
-								GAMEEVENTINVOKE_HOOK(GAMEEVENT_EventUnitCreated, getOwner(), eEventChoice, pUnit);
+								GAMEEVENTINVOKE_HOOK(GAMEEVENT_EventUnitCreated, getOwner(), eEventChoice, pUnit->GetID());
 							}
 						}
 					}
@@ -10062,7 +10064,7 @@ void CvCity::GetPlotsBoostedByBuilding(std::vector<int>& aiPlotList, BuildingTyp
 	for (int iResourceLoop = 0; iResourceLoop < GC.getNumResourceInfos(); iResourceLoop++)
 	{
 		CvResourceInfo* pResourceInfo = GC.getResourceInfo((ResourceTypes)iResourceLoop);
-		int* yieldsArr = pkBuildingInfo->GetResourceYieldChangeArray(iResourceLoop);
+		const int* yieldsArr = pkBuildingInfo->GetResourceYieldChangeArray(iResourceLoop);
 		for (int iYieldLoop = 0; iYieldLoop < NUM_YIELD_TYPES; iYieldLoop++)
 		{
 			// We only care about it being boosted so one yield type is sufficient, 
@@ -10079,8 +10081,8 @@ void CvCity::GetPlotsBoostedByBuilding(std::vector<int>& aiPlotList, BuildingTyp
 	std::set<int> iTerrainTypesBoosted;
 	for (int iTerrainLoop = 0; iTerrainLoop < GC.getNumTerrainInfos(); iTerrainLoop++)
 	{
-		int* yieldsArr = pkBuildingInfo->GetTerrainYieldChangeArray(iTerrainLoop);
-		int* xYieldsArr = pkBuildingInfo->GetYieldPerXTerrainArray(iTerrainLoop);
+		const int* yieldsArr = pkBuildingInfo->GetTerrainYieldChangeArray(iTerrainLoop);
+		const int* xYieldsArr = pkBuildingInfo->GetYieldPerXTerrainArray(iTerrainLoop);
 		for (int iYieldLoop = 0; iYieldLoop < NUM_YIELD_TYPES; iYieldLoop++)
 		{
 			// We only care about it being boosted so one yield type is sufficient, 
@@ -10168,7 +10170,7 @@ void CvCity::GetPlotsBoostedByBuilding(std::vector<int>& aiPlotList, BuildingTyp
 	std::set<int> iImprovementTypesBoosted;
 	for (int iImprovementLoop = 0; iImprovementLoop < GC.getNumImprovementInfos(); iImprovementLoop++)
 	{
-		int* yieldsArr = pkBuildingInfo->GetImprovementYieldChangeArray(iImprovementLoop);
+		const int* yieldsArr = pkBuildingInfo->GetImprovementYieldChangeArray(iImprovementLoop);
 		for (int iYieldLoop = 0; iYieldLoop < NUM_YIELD_TYPES; iYieldLoop++)
 		{
 			if (yieldsArr[iYieldLoop] > 0)
@@ -10183,8 +10185,8 @@ void CvCity::GetPlotsBoostedByBuilding(std::vector<int>& aiPlotList, BuildingTyp
 	std::set<int> iFeatureTypesBoosted;
 	for (int iFeatureLoop = 0; iFeatureLoop < GC.getNumFeatureInfos(); iFeatureLoop++)
 	{
-		int* yieldsArr = pkBuildingInfo->GetFeatureYieldChangeArray(iFeatureLoop);
-		int* xYieldsArr = pkBuildingInfo->GetYieldPerXFeatureArray(iFeatureLoop);
+		const int* yieldsArr = pkBuildingInfo->GetFeatureYieldChangeArray(iFeatureLoop);
+		const int* xYieldsArr = pkBuildingInfo->GetYieldPerXFeatureArray(iFeatureLoop);
 		for (int iYieldLoop = 0; iYieldLoop < NUM_YIELD_TYPES; iYieldLoop++)
 		{
 			if (yieldsArr[iYieldLoop] > 0 || xYieldsArr[iYieldLoop] > 0)
@@ -13533,6 +13535,10 @@ void CvCity::processBuilding(BuildingTypes eBuilding, int iChange, bool bFirst, 
 							if (!bFound)
 								continue;
 						}
+
+						// This civ has no unit of this class
+						if (eFreeUnit == NO_UNIT)
+							continue;
 
 						for (iFreeUnitLoop = 0; iFreeUnitLoop < iNumFreeUnits; iFreeUnitLoop++)
 						{

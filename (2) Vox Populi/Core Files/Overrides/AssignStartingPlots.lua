@@ -107,6 +107,9 @@ include("VPUI_core");
 --- @class AssignStartingPlots
 local ASP = {};
 
+-- IsModActive's answers: this file is loaded afresh for each map generation, when the activated mods cannot change
+local tModActive = {};
+
 --- @enum RegionDivision
 --- Enum values for region division methods
 RegionDivision = {
@@ -8726,12 +8729,7 @@ local tModIdentifier = {
 
 --- @param strModName string
 --- @return boolean
-function ASP:IsModActive(strModName)
-	if not tModIdentifier[strModName] then
-		print("WARNING: Unsupported mod passed into IsModActive:", strModName);
-		return false;
-	end
-
+local function FindMod(strModName)
 	local bCPActive = false;
 	for _, mod in pairs(Modding.GetActivatedMods()) do
 		if mod.ID == tModIdentifier[strModName].ID then
@@ -8752,6 +8750,21 @@ function ASP:IsModActive(strModName)
 		return bFound;
 	end
 	return false;
+end
+
+--- @param strModName string
+--- @return boolean
+function ASP:IsModActive(strModName)
+	if not tModIdentifier[strModName] then
+		print("WARNING: Unsupported mod passed into IsModActive:", strModName);
+		return false;
+	end
+
+	-- AdjustTiles asks for every plot: look each mod up once per map
+	if tModActive[strModName] == nil then
+		tModActive[strModName] = FindMod(strModName);
+	end
+	return tModActive[strModName];
 end
 
 -- Finally, "export" the ASP class as a global
