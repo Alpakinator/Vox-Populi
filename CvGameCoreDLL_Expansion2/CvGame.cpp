@@ -715,6 +715,18 @@ void CvGame::InitPlayers()
 					}
 				}
 
+				// With more major slots than civilizations (MOD_GLOBAL_MAX_MAJOR_CIVS above the number of civilizations) every civilization
+				// can be in use. This slot only observes, so take the civilization and leader of another major slot
+				for (int iJ = 0; iJ < MAX_MAJOR_CIVS && eAssignedCiv == NO_CIVILIZATION; iJ++)
+				{
+					const PlayerTypes eOtherPlayer = static_cast<PlayerTypes>(iJ);
+					if (iJ != iI && CvPreGame::civilization(eOtherPlayer) != NO_CIVILIZATION && CvPreGame::leaderHead(eOtherPlayer) != NO_LEADER)
+					{
+						eAssignedCiv = CvPreGame::civilization(eOtherPlayer);
+						eAssignedLeader = CvPreGame::leaderHead(eOtherPlayer);
+					}
+				}
+
 				if (eAssignedCiv != NO_CIVILIZATION && eAssignedLeader != NO_LEADER)
 				{
 					CvPreGame::setCivilization(eLoopPlayer, eAssignedCiv);
@@ -815,7 +827,8 @@ void CvGame::InitPlayers()
 			CvPreGame::setLeaderHead(eLoopPlayer, eBarbLeader);
 			CvPreGame::setMinorCiv(eLoopPlayer, true);
 			MinorCivTypes minorCivType = CvPreGame::minorCivType(eLoopPlayer);
-			CvMinorCivInfo* pkCityState = GC.getMinorCivInfo(minorCivType);
+			// Check the type before the lookup: getMinorCivInfo stops the game on an invalid type, and the fallback below would never run
+			CvMinorCivInfo* pkCityState = (minorCivType > NO_MINORCIV && minorCivType < GC.getNumMinorCivInfos()) ? GC.getMinorCivInfo(minorCivType) : NULL;
 
 			// No valid City-State specified in pregame. Default to the first valid index and close the slot.
 			if (minorCivType == NO_MINORCIV || !pkCityState)
@@ -1091,7 +1104,7 @@ void CvGame::DoGameStarted()
 			pBuilding->UpdateUnitTypesUnlocked();
 	}
 
-	GET_PLAYER(getActivePlayer()).GetUnitCycler().Rebuild();
+	GET_PLAYER(getActivePlayer()).GetUnitCycler().Clear();
 
 	CvPlayerManager::Refresh(false);
 }
@@ -1625,6 +1638,9 @@ void CvGame::update()
 	g_ulTContainerCacheThread = GetCurrentThreadId(); // see TContainer::Get
 	UpdateDeferredLayout();
 
+	if (GC.getMap().IsVisibilityHashesDirty())
+		GC.getMap().RecomputeVisibilityHashes();
+
 	if(IsWaitingForBlockingInput())
 	{
 		if(!GC.GetEngineUserInterface()->isDiploActive())
@@ -2036,17 +2052,28 @@ void CvGame::updateSelectionList()
 
 	if((pkHeadSelectedUnit == NULL) || !(pkHeadSelectedUnit->ReadyToSelect()))
 	{
-		int iOriginalPlotIndex = GC.GetEngineUserInterface()->getOriginalPlotIndex();
-		CvPlot* pkOriginalPlot = (iOriginalPlotIndex != -1)? GC.getMap().plotByIndex(iOriginalPlotIndex) : NULL;
-
-		if((pkOriginalPlot == NULL) || !(cyclePlotUnits(pkOriginalPlot, true, true, GC.GetEngineUserInterface()->getOriginalPlotCount())))
+		// Stay where the player is working: the closest ready unit, not the next one on the turn-start route
+		CvPlayer& kActivePlayer = GET_PLAYER(getActivePlayer());
+		if(pkHeadSelectedUnit != NULL && pkHeadSelectedUnit->getOwner() != kActivePlayer.GetID())
 		{
-			CvInterfacePtr<ICvPlot1> pSelectionPlot(GC.GetEngineUserInterface()->getSelectionPlot());
-			CvPlot* pkSelectionPlot = GC.UnwrapPlotPointer(pSelectionPlot.get());
-			if((pkSelectionPlot == NULL) || !(cyclePlotUnits(pkSelectionPlot, true, true)))
+			pkHeadSelectedUnit = NULL;
+		}
+
+		CvUnit* pkNextUnit = kActivePlayer.GetUnitCycler().GetClosestNeedingOrders(pkHeadSelectedUnit);
+		if(pkNextUnit != NULL)
+		{
+			selectUnit(pkNextUnit, true);
+
+			// The next unit in the same stack keeps the camera still
+			if(pkHeadSelectedUnit == NULL || pkNextUnit->plot() != pkHeadSelectedUnit->plot())
 			{
-				cycleUnits(true);
+				GC.GetEngineUserInterface()->lookAtSelectionPlot();
 			}
+		}
+		else
+		{
+			// Nothing ready: the cycle wraps, which also sends the auto moves
+			cycleUnits(true);
 		}
 
 		pDllHeadSelectedUnit.reset(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
@@ -2589,10 +2616,6 @@ void CvGame::cycleCities(bool bForward, bool bAdd)
 //	--------------------------------------------------------------------------------
 void CvGame::cycleUnits(bool bClear, bool bForward, bool bWorkers)
 {
-	CvUnit* pNextUnit = NULL;
-	CvCity* pCycleCity = NULL;
-	bool bWrap = false;
-	bool bProcessed = false;
 	PlayerTypes eActivePlayer = getActivePlayer();
 	ICvUserInterface2* pUI = GC.GetEngineUserInterface();
 	CvPlayerAI& theActivePlayer = GET_PLAYER(eActivePlayer);
@@ -2605,51 +2628,34 @@ void CvGame::cycleUnits(bool bClear, bool bForward, bool bWorkers)
 
 	CvInterfacePtr<ICvUnit1> pDllSelectedUnit(pUI->GetHeadSelectedUnit());
 	CvUnit* pCycleUnit = GC.UnwrapUnitPointer(pDllSelectedUnit.get());
-
-	if(pCycleUnit != NULL)
+	if(pCycleUnit != NULL && pCycleUnit->getOwner() != eActivePlayer)
 	{
-		if(pCycleUnit->getOwner() != eActivePlayer)
-		{
-			pCycleUnit = NULL;
-		}
-
-		pNextUnit = theActivePlayer.GetUnitCycler().Cycle(pCycleUnit, bForward, bWorkers, &bWrap);
-
-		if(bWrap)
-		{
-			if(theActivePlayer.hasAutoUnit())
-			{
-				gDLL->sendAutoMoves();
-			}
-		}
-	}
-	else
-	{
-		pNextUnit = GC.getMap().findUnit(0, 0, eActivePlayer, true, bWorkers);
+		pCycleUnit = NULL;
 	}
 
-	if(pNextUnit != NULL && !bWrap)
+	bool bWrap = false;
+	CvUnit* pNextUnit = theActivePlayer.GetUnitCycler().Cycle(pCycleUnit, bForward, bWorkers, &bWrap);
+
+	if(bWrap && pCycleUnit != NULL && theActivePlayer.hasAutoUnit())
 	{
-		ASSERT(pNextUnit->getOwner() == eActivePlayer);
-		selectUnit(pNextUnit, bClear);
-		bProcessed = true;
+		gDLL->sendAutoMoves();
 	}
 
-	if(pNextUnit != NULL /*&& bWrap */&& !pCycleCity && !bProcessed)
+	if(pNextUnit != NULL)
 	{
 		ASSERT(pNextUnit->getOwner() == eActivePlayer);
 		selectUnit(pNextUnit, bClear);
 	}
-
-	if(pNextUnit == NULL && pCycleUnit != NULL && pCycleUnit->getOwner() == eActivePlayer)
+	else if(bForward && pCycleUnit != NULL && !pCycleUnit->ReadyToSelect())
 	{
+		// Nothing needs orders
 		pUI->ClearSelectionList();
 		pCycleUnit->plot()->updateCenterUnit();
 	}
 
 	pDllSelectedUnit.reset(pUI->GetHeadSelectedUnit());
 	CvUnit* pCurrentSelectedUnit = GC.UnwrapUnitPointer(pDllSelectedUnit.get());
-	if((pCycleUnit != pCurrentSelectedUnit) || ((pCycleUnit != NULL) && pCycleUnit->ReadyToSelect()) || pCycleCity)
+	if((pCycleUnit != pCurrentSelectedUnit) || ((pCycleUnit != NULL) && pCycleUnit->ReadyToSelect()))
 	{
 		pUI->lookAtSelectionPlot();
 	}
@@ -2816,6 +2822,8 @@ void CvGame::selectionListGameNetMessage(int eMessage, int iData2, int iData3, i
 	{
 		if(pkSelectedUnit->getOwner() == getActivePlayer() && !pSelectedUnit->IsBusy())
 		{
+			GET_PLAYER(getActivePlayer()).GetUnitCycler().SetAnchor(*pkSelectedUnit);
+
 			if(eMessage == GAMEMESSAGE_DO_COMMAND)
 			{
 				gDLL->sendDoCommand(pkSelectedUnit->GetID(), ((CommandTypes)iData2), iData3, iData4, bAlt);
@@ -11031,6 +11039,19 @@ void CvGame::Read(FDataStream& kStream)
 		CUSTOMLOG("Savefile was generated from gamecore version %s", save_gamecore_version.c_str());
 		if (strcmp(save_gamecore_version.c_str(), CURRENT_GAMECORE_VERSION)!=0)
 			CUSTOMLOG("----> Potential savefile format mismatch, gamecore is version %s!", CURRENT_GAMECORE_VERSION);
+
+		// MAX_MAJOR_CIVS of the build that made the save, in the low byte under a fixed tag. A save from before this
+		// field has game data here instead, which never carries the tag: its count is unknown (-1).
+		int iSaveMajorCivsField = 0;
+		kStream >> iSaveMajorCivsField;
+		const int iSaveMaxMajorCivs = (iSaveMajorCivsField & ~0xFF) == SAVE_MAJOR_CIVS_TAG ? (iSaveMajorCivsField & 0xFF) : -1;
+		if (iSaveMaxMajorCivs != MAX_MAJOR_CIVS)
+		{
+			// Every array sized by MAX_MAJOR_CIVS may have another size in this save, so reading on would misread all
+			// later data, and the engine has no way to cancel a load once it has started: close the game instead.
+			ReportMajorCivCountMismatch(true, iSaveMaxMajorCivs);
+			TerminateProcess(GetCurrentProcess(), 1);
+		}
 	}
 
 	CvStreamLoadVisitor serialVisitor(kStream);
@@ -11110,6 +11131,7 @@ void CvGame::Write(FDataStream& kStream) const
 		kStream << GC.getSaveVersion();
 		kStream << GC.getGameDataHash();
 		kStream << CvString(CURRENT_GAMECORE_VERSION); //cannot store naked char*
+		kStream << (SAVE_MAJOR_CIVS_TAG | MAX_MAJOR_CIVS);
 	}
 
 	CvStreamSaveVisitor serialVisitor(kStream);

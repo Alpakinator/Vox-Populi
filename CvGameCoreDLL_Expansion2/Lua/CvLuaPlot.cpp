@@ -21,15 +21,14 @@
 #pragma warning(disable:4800 ) //forcing value to bool 'true' or 'false'
 
 //Utility macro for registering methods
-#define Method(Name) lua_pushcclosure(L, l##Name, 0); lua_setfield(L, 1, #Name)
+#define Method(Name) kType.registerFunction(#Name, &l##Name);
 
 //safety measure against illegal pointers passed from lua
 #define CHECK_PLOT_VALID(p) if (!p || !GC.getMap().isPlot(p->getX(), p->getY()) || (p < GC.getMap().plotByIndexUnchecked(0)) || (p > GC.getMap().plotByIndexUnchecked(GC.getMap().numPlots() - 1))) return 0;
 
 //------------------------------------------------------------------------------
-void CvLuaPlot::CreateFunctable(lua_State* L)
+void CvLuaPlot::Register(ScriptingApiCollection::Object& kType)
 {
-	lua_createtable(L,0,350);
 	
 	Method(CanHaveFeature);
 	Method(GetFeatureType);
@@ -480,7 +479,7 @@ int CvLuaPlot::lSetTerrainType(lua_State* L)
 //bool isNone();
 int CvLuaPlot::lIsNone(lua_State* L)
 {
-	const bool bDoesNotExist = (GetInstance(L, false) == NULL);
+	const bool bDoesNotExist = (GetInstance(L, 1, false) == NULL);
 	lua_pushboolean(L, bDoesNotExist);
 
 	return 1;
@@ -1718,12 +1717,12 @@ int CvLuaPlot::lChangeYield(lua_State* L)
     return BasicLuaMethod(L, &CvPlot::changeYield);
 }
 //------------------------------------------------------------------------------
-//int calculateNatureYield(YieldTypes eIndex, TeamTypes eTeam, bool bIgnoreFeature = false);
+//int calculateNatureYield(YieldTypes eIndex, PlayerTypes ePlayer);
 int CvLuaPlot::lCalculateNatureYield(lua_State* L)
 {
 	CvPlot* pkPlot = GetInstance(L); CHECK_PLOT_VALID(pkPlot);
 	const YieldTypes eIndex = (YieldTypes)lua_tointeger(L, 2);
-	const PlayerTypes ePlayer = (PlayerTypes)lua_tointeger(L, 2);
+	const PlayerTypes ePlayer = (PlayerTypes)lua_tointeger(L, 3);
 	const int iResult = pkPlot->calculateNatureYield(eIndex, ePlayer, pkPlot->getFeatureType(), pkPlot->getResourceType(GET_PLAYER(ePlayer).getTeam()), pkPlot->getImprovementType(), pkPlot->getPlotCity());
 	lua_pushinteger(L, iResult);
 	return 1;
@@ -2506,3 +2505,4 @@ LUAAPIIMPL(Plot, IsAdjacentToTerrain)
 LUAAPIIMPL(Plot, IsWithinDistanceOfTerrain)
 
 LuaTypes_DefineInstanced( CvPlot, CvLuaPlot );
+REGISTER_SCRIPTING_LIBRARY(Plot, CvLuaPlot::RegisterType);

@@ -14,15 +14,14 @@
 #pragma warning(disable:4800 ) //forcing value to bool 'true' or 'false'
 
 //Utility macro for registering methods
-#define Method(Name) lua_pushcclosure(L, l##Name, 0); lua_setfield(L, 1, #Name);
+#define Method(Name) kType.registerFunction(#Name, &l##Name);
 
 
 //using namespace CvLuaArgs;
 
 //------------------------------------------------------------------------------
-void CvLuaCity::CreateFunctable(lua_State* L)
+void CvLuaCity::Register(ScriptingApiCollection::Object& kType)
 {
-	lua_createtable(L,0,750);
 	
 	Method(IsNone);
 	Method(Kill);
@@ -34,6 +33,7 @@ void CvLuaCity::CreateFunctable(lua_State* L)
 	Method(ChooseProduction);
 	Method(GetCityPlotIndex);
 	Method(GetCityIndexPlot);
+	Method(Plots);
 	Method(CanWork);
 	Method(IsPlotBlockaded);
 	Method(IsBlockadedTest);
@@ -767,7 +767,7 @@ void CvLuaCity::CreateFunctable(lua_State* L)
 //bool isNone();
 int CvLuaCity::lIsNone(lua_State* L)
 {
-	const bool bDoesNotExist = (GetInstance(L, false) == NULL);
+	const bool bDoesNotExist = (GetInstance(L, 1, false) == NULL);
 	lua_pushboolean(L, bDoesNotExist);
 
 	return 1;
@@ -836,6 +836,39 @@ int CvLuaCity::lGetCityIndexPlot(lua_State* L)
 	CvPlot* pkPlot = pkCity->GetCityCitizens()->GetCityPlotFromIndex(iIndex);
 	luaEx_pushPlot(L, pkPlot);
 	return 1;
+}
+//------------------------------------------------------------------------------
+// Aux method used by lPlots: returns the owned plot after the one returned last.
+int CvLuaCity::lPlotsAux(lua_State* L)
+{
+	CvCity* pkCity = GetInstance(L);
+	const std::set<int>& siPlots = pkCity->GetPlotList();
+
+	lua_pushvalue(L, lua_upvalueindex(1));
+	const int t = lua_gettop(L);
+
+	// continue after the last plot index rather than at a stored position, so the walk survives the city gaining or losing plots
+	lua_rawgeti(L, t, 1);
+	std::set<int>::const_iterator it = lua_isnil(L, -1) ? siPlots.begin() : siPlots.upper_bound(lua_tointeger(L, -1));
+	lua_pop(L, 1);
+
+	if (it == siPlots.end())
+		return 0;
+
+	lua_pushinteger(L, *it);
+	lua_rawseti(L, t, 1);
+
+	luaEx_pushPlot(L, GC.getMap().plotByIndex(*it));
+	return 1;
+}
+//------------------------------------------------------------------------------
+// Method for iterating through the plots the city owns, in plot index order (behaves like pairs)
+int CvLuaCity::lPlots(lua_State* L)
+{
+	lua_createtable(L, 1, 0);
+	lua_pushcclosure(L, lPlotsAux, 1);		/* generator, */
+	lua_pushvalue(L, 1);					/* state (self) */
+	return 2;
 }
 //------------------------------------------------------------------------------
 //bool canWork(CvPlot* pPlot);
@@ -2807,7 +2840,8 @@ int CvLuaCity::lCanBuyPlot(lua_State* L)
 	CvCity* pkCity = GetInstance(L);
 	const bool bPurchase = lua_toboolean(L, 2);
 	CvPlot* pPlot = pkCity->GetNextBuyablePlot(bPurchase);
-	lua_pushboolean(L, pkCity->CanBuyPlot(pPlot->getX(), pPlot->getY()));
+	// No plot is left to buy or acquire
+	lua_pushboolean(L, pPlot != NULL && pkCity->CanBuyPlot(pPlot->getX(), pPlot->getY()));
 	return 1;
 }
 
@@ -7026,3 +7060,4 @@ int CvLuaCity::lGetCompetitiveSpawnUnitType(lua_State* L)
 }
 
 LuaTypes_DefineInstanced( CvCity, CvLuaCity );
+REGISTER_SCRIPTING_LIBRARY(City, CvLuaCity::RegisterType);

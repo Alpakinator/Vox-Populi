@@ -128,6 +128,7 @@ CvPlot::CvPlot()
 //	--------------------------------------------------------------------------------
 CvPlot::~CvPlot()
 {
+	SCRIPTING_UID_INVALIDATE_NOW();
 	uninit();
 }
 
@@ -3007,8 +3008,16 @@ bool CvPlot::canBuild(BuildTypes eBuild, PlayerTypes ePlayer, bool bTestVisible,
 		return false;
 	}
 
-	// Repairing an Improvement that's been pillaged
 	CvBuildInfo& thisBuildInfo = *GC.getBuildInfo(eBuild);
+
+	// Some builds are restricted to lakes, or to water that isn't a lake
+	if (thisBuildInfo.IsLakeOnly() && !isLake())
+		return false;
+
+	if (thisBuildInfo.IsSeaOnly() && (!isWater() || isLake()))
+		return false;
+
+	// Repairing an Improvement that's been pillaged
 	if (thisBuildInfo.isRepair())
 	{
 		if (MOD_CORE_NO_REPAIRING_FOREIGN_LANDS)
@@ -11466,12 +11475,13 @@ void CvPlot::updateYieldFast(CvCity* pWorkingCity, const CvReligion* pMajorityRe
 		if (eYield > YIELD_CULTURE_LOCAL && !MOD_BALANCE_CORE_JFD)
 			continue;
 
-		int iNewYield = calculateYieldFast(eYield,false,pWorkingCity,pMajorityReligion,pSecondaryPantheon,pPlayerPantheon);
+		// Keep the yield within what m_aiYield holds, so the change given to the city below is the change in the stored yield
+		int iNewYield = range(calculateYieldFast(eYield,false,pWorkingCity,pMajorityReligion,pSecondaryPantheon,pPlayerPantheon), 0, USHRT_MAX);
 
 		if(getYield(eYield) != iNewYield)
 		{
 			int iOldYield = getYield(eYield);
-			m_aiYield[iI] = max(0, iNewYield);
+			m_aiYield[iI] = static_cast<uint16>(iNewYield);
 
 			if(pWorkingCity != NULL && pWorkingCity->GetCityCitizens()->IsWorkingPlot(this))
 			{
@@ -11605,10 +11615,36 @@ void CvPlot::flipVisibility(TeamTypes eTeam)
 	//flip visibility
 	if (m_aiVisibilityCountThisTurnMax[eTeam] != m_aiVisibilityCount[eTeam])
 	{
+		uint uiOldHash = GetVisibilityHash(eTeam);
 		m_aiVisibilityCountThisTurnMax[eTeam] = m_aiVisibilityCount[eTeam];
+		GET_TEAM(eTeam).ChangeVisibilityHash(GetVisibilityHash(eTeam) - uiOldHash);
 		if (m_aiVisibilityCount[eTeam] == 0) //in case it's now invisible
 			updateFog();
 	}
+}
+
+static uint VisibilityHashEntry(int iPlotIndex, int iKind, int iValue)
+{
+	if (iValue == 0)
+		return 0;
+
+	// murmur3 finalizer
+	uint uiHash = static_cast<uint>(iPlotIndex * 3 + iKind) ^ (static_cast<uint>(iValue) * 0x9E3779B1u);
+	uiHash ^= uiHash >> 16;
+	uiHash *= 0x85EBCA6Bu;
+	uiHash ^= uiHash >> 13;
+	uiHash *= 0xC2B2AE35u;
+	uiHash ^= uiHash >> 16;
+	return uiHash;
+}
+
+/// This plot's share of eTeam's visibility hash (CvTeam::GetVisibilityHash), which the MP sync check compares
+/// Entries are summed, so the order in which plots change does not matter
+uint CvPlot::GetVisibilityHash(TeamTypes eTeam) const
+{
+	return VisibilityHashEntry(m_iPlotIndex, 0, m_aiVisibilityCount[eTeam])
+		+ VisibilityHashEntry(m_iPlotIndex, 1, m_aiVisibilityCountThisTurnMax[eTeam])
+		+ VisibilityHashEntry(m_iPlotIndex, 2, m_bfRevealed.GetBit(eTeam) ? 1 : 0);
 }
 
 int CvPlot::getVisiblityCount(TeamTypes eTeam)
@@ -11657,12 +11693,15 @@ PlotVisibilityChangeResult CvPlot::changeVisibilityCount(TeamTypes eTeam, int iC
 
 	bool bOldVisibility = (m_aiVisibilityCount[eTeam] > 0);
 	bool bOldMaxVisibility = MOD_CORE_DELAYED_VISIBILITY ? (m_aiVisibilityCountThisTurnMax[eTeam] > 0) : bOldVisibility;
+	uint uiOldHash = GetVisibilityHash(eTeam);
 
 	// Apparently it's legal to decrease sight below zero - so catch that
 	m_aiVisibilityCount[eTeam] = max(0, m_aiVisibilityCount[eTeam] + iChange);
 
 	// Remember the maximum
 	m_aiVisibilityCountThisTurnMax[eTeam] = max(m_aiVisibilityCountThisTurnMax[eTeam], m_aiVisibilityCount[eTeam]);
+
+	GET_TEAM(eTeam).ChangeVisibilityHash(GetVisibilityHash(eTeam) - uiOldHash);
 
 	if (eSeeInvisible != NO_INVISIBLE)
 	{
@@ -12165,7 +12204,9 @@ bool CvPlot::setRevealed(TeamTypes eTeam, bool bNewValue, CvUnit* pUnit, bool bT
 	if (bRevealed)
 	{
 		bVisibilityUpdated = true;
+		uint uiOldHash = GetVisibilityHash(eTeam);
 		m_bfRevealed.ToggleBit(eTeam);
+		GET_TEAM(eTeam).ChangeVisibilityHash(GetVisibilityHash(eTeam) - uiOldHash);
 		bool bEligibleForAchievement = MOD_ENABLE_ACHIEVEMENTS ? GET_PLAYER(GC.getGame().getActivePlayer()).isHuman(ISHUMAN_ACHIEVEMENTS) && !GC.getGame().isGameMultiPlayer() : false;
 
 		kTeam.ChangeNumRevealedPlots(bNewValue ? 1 : -1);

@@ -31,6 +31,8 @@
 #include "CvHomelandAI.h"
 #include "CvBitfield.h"
 
+#include "Lua/!CvScriptingUID.h"
+
 #pragma warning( disable: 4251 )		// needs to have dll-interface to be used by clients of class
 
 class CvArea;
@@ -91,12 +93,13 @@ struct CvArchaeologyData
 FDataStream& operator>>(FDataStream&, CvArchaeologyData&);
 FDataStream& operator<<(FDataStream&, const CvArchaeologyData&);
 
-class CvPlot
+class CvPlot : public UIDSystem::UIDObject<CvPlot>
 {
 
 public:
 	CvPlot();
 	~CvPlot();
+	static const char* getTypeName() { return "Plot"; }
 
 	void init(int iX, int iY);
 	void uninit();
@@ -617,6 +620,7 @@ public:
 	}
 
 	void flipVisibility(TeamTypes eTeam);
+	uint GetVisibilityHash(TeamTypes eTeam) const;
 	int getVisiblityCount(TeamTypes eTeam);
 	PlotVisibilityChangeResult changeVisibilityCount(TeamTypes eTeam, int iChange, InvisibleTypes eSeeInvisible, bool bInformExplorationTracking, bool bAlwaysSeeInvisible, CvUnit* pUnit = NULL);
 
@@ -890,7 +894,7 @@ protected:
 
 	//external memory allocated by CvMap
 	friend class CvMap;
-	uint8* m_aiYield;
+	uint16* m_aiYield;
 	uint8* m_aiPlayerCityRadiusCount;
 	uint8* m_aiVisibilityCount;
 	uint8* m_aiVisibilityCountThisTurnMax;
@@ -995,8 +999,6 @@ protected:
 
 	// added so under cheat mode we can access protected stuff
 	friend class CvGameTextMgr;
-public:
-	AutoInvalidatedPointerList m_PointerList;
 };
 FDataStream& operator<<(FDataStream&, const CvPlot* const&);
 FDataStream& operator<<(FDataStream&, CvPlot* const&);
