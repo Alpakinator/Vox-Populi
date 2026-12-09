@@ -24,3 +24,10 @@ function ShowHideHandler( bIsHide, bIsInit )
     end
 end
 ContextPtr:SetShowHideHandler( ShowHideHandler );
+
+-------------------------------------------------
+-- Borderless fullscreen (VPUI/FrontEnd/BorderlessFullscreen.lua): at the start, turn the game's own fullscreen
+-- into it, and apply the resolution again once the DLL has changed the window
+-------------------------------------------------
+include("BorderlessFullscreen");
+BorderlessFullscreen.CheckAtStart();

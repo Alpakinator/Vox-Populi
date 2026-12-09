@@ -11,6 +11,8 @@ local table_insert = table.insert
 
 local EUI_options = Modding.OpenUserData( "Enhanced User Interface Options", 1);
 
+include( "BorderlessFullscreen" );
+
 local m_FullscreenResList = {};
 local m_iResolutionCount;
 local m_maxX, m_maxY = OptionsManager.GetMaxResolution();
@@ -234,6 +236,8 @@ local g_fTimer;
 function OnUpdate( fDTime )
 
 	g_fTimer = g_fTimer - fDTime;
+	-- Borderless fullscreen: apply the resolution again once the DLL has changed the window
+	BorderlessFullscreen.Step( fDTime );
 	if g_fTimer <= 0 then
 		ContextPtr:ClearUpdate();
 		OnCountdownNo();
@@ -248,6 +252,7 @@ end
 g_bIsResolutionCountdown = true;
 function ShowResolutionCountdown()
 	g_fTimer = 20;
+	BorderlessFullscreen.StartCheck();
 	ContextPtr:SetUpdate( OnUpdate );
 	Controls.Countdown:SetHide(false);
 	Controls.CountdownMessage:SetText( Locale.ConvertTextKey("TXT_KEY_OPSCREEN_RESOLUTION_TIMER") );
@@ -530,7 +535,7 @@ function OnCountdownYes()
 		Events.SystemUpdateUI( SystemUpdateUIType.ReloadUI );
 	end
 	--turn off timer
-	ContextPtr:ClearUpdate();
+	BorderlessFullscreen.KeepChecking(); -- the check goes on after the countdown
 end
 Controls.CountYes:RegisterCallback( Mouse.eLClick, OnCountdownYes );
 
@@ -539,13 +544,14 @@ function OnCountdownNo()
 		--here we revert resolution options to some old options
 		Controls.Countdown:SetHide(true);
 		RestorePreviousResolutionSettings();
+		BorderlessFullscreen.StartCheck();
 	else
 		--revert language to current setting
 		Controls.Countdown:SetHide(true);
 		Controls.LanguagePull:GetButton():SetText(Locale.GetCurrentLanguage().DisplayName);
 	end
 	--turn off timer
-	ContextPtr:ClearUpdate();
+	BorderlessFullscreen.KeepChecking(); -- the check goes on after the countdown
 end
 Controls.CountNo:RegisterCallback( Mouse.eLClick, OnCountdownNo );
 
@@ -776,6 +782,7 @@ function UpdateGraphicsOptionsDisplay()
 
 	local x, y = OptionsManager.GetWindowResolution_Cached();
 	Controls.WResolutionPull:GetButton():SetText( x .. "x" .. y );
+	BorderlessFullscreen.ShowInOptions(); -- borderless fullscreen: Fullscreen ticked, the screen's resolution
 	Controls.MSAAPull:GetButton():SetText( m_MSAAText[ m_MSAAInvMap[OptionsManager.GetAASamples_Cached()] ] );
 
 	--graphics options
@@ -1164,6 +1171,10 @@ Controls.FadeShadowsCheck:RegisterCheckHandler( OnFadeShadows );
 ----------------------------------------------------------------
 ----------------------------------------------------------------
 function OnFullscreen( bIsChecked )
+	-- Borderless fullscreen, or a window that leaves room for the taskbar
+	if BorderlessFullscreen.OnFullscreen( bIsChecked, m_WindowResList ) then
+		return;
+	end
 	OptionsManager.SetFullscreen_Cached( bIsChecked );
 	Controls.FSResolutionPull:SetHide( not bIsChecked );
 	Controls.WResolutionPull:SetHide( bIsChecked );

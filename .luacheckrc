@@ -184,7 +184,13 @@ files["UI_bc1/**"] = {
 		"CityAvailableForRelocate",
 		"CityScreenClosed",
 		"AddRequiredBuildingButton",
+		"BorderlessFullscreen", -- include("BorderlessFullscreen"), from VPUI/FrontEnd
 	},
+}
+
+-- VP's own front end and options (VPUI/FrontEnd/BorderlessFullscreen.lua defines it; EUI's include it too)
+files["VPUI/**"] = {
+	globals = { "BorderlessFullscreen" },
 }
 
 -- EUI compatibility files

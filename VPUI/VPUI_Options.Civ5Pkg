@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Civ5Package>
+	<GUID>{e0791e5d-1389-4f91-965d-9fa1039cb0a4}</GUID>
+	<Version>1</Version>
+	<!-- Above Brave New World's 200 and below EUI's 250: EUI's Options screen, when installed, wins over this one -->
+	<Priority>240</Priority>
+	<PTags>
+		<Tag>Version</Tag>
+	</PTags>
+	<Name>
+		<Value language="en_US">Vox Populi Options Screen</Value>
+	</Name>
+	<Description>
+		<Value language="en_US">The game's Options screen with borderless fullscreen</Value>
+	</Description>
+
+	<UISkin name="Expansion2Primary" set="Expansion2" platform="Common">
+		<Skin>
+			<Directory>Options</Directory>
+		</Skin>
+	</UISkin>
+
+</Civ5Package>
