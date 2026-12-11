@@ -262,6 +262,7 @@ CPP = [
     'CvGameCoreDLL_Expansion2\\CvUnitMovement.cpp',
     'CvGameCoreDLL_Expansion2\\CvUnitProductionAI.cpp',
     'CvGameCoreDLL_Expansion2\\CvVotingClasses.cpp',
+    'CvGameCoreDLL_Expansion2\\CvWindowWatch.cpp',
     'CvGameCoreDLL_Expansion2\\CvWonderProductionAI.cpp',
     'CvGameCoreDLL_Expansion2\\CvWorldBuilderMapLoader.cpp',
     'CvGameCoreDLL_Expansion2\\SqliteLogger.cpp',

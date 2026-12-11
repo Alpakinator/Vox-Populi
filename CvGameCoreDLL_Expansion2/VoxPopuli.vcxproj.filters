@@ -101,6 +101,7 @@
     <ClCompile Include="CvUnitMovement.cpp" />
     <ClCompile Include="CvUnitProductionAI.cpp" />
     <ClCompile Include="CvVotingClasses.cpp" />
+    <ClCompile Include="CvWindowWatch.cpp" />
     <ClCompile Include="CvWonderProductionAI.cpp" />
     <ClCompile Include="CvWorldBuilderMapLoader.cpp" />
     <ClCompile Include="_precompile.cpp" />
@@ -438,6 +439,7 @@
     <ClInclude Include="CvUnitMovement.h" />
     <ClInclude Include="CvUnitProductionAI.h" />
     <ClInclude Include="CvVotingClasses.h" />
+    <ClInclude Include="CvWindowWatch.h" />
     <ClInclude Include="CvWonderProductionAI.h" />
     <ClInclude Include="CvWorldBuilderMapLoader.h" />
     <ClInclude Include="HHMods.h" />

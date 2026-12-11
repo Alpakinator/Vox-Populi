@@ -2,11 +2,12 @@
 -- Borderless fullscreen
 -------------------------------------------------
 -- Fullscreen is windowed mode at the screen's resolution, which the Community Patch DLL turns into a window
--- without a title bar and edges (CvGlobals.cpp): it looks like the game's own fullscreen, but Alt+Tab, the
+-- without a title bar and edges (CvWindowWatch.cpp): it looks like the game's own fullscreen, but Alt+Tab, the
 -- taskbar and minimizing work at once. A window of a smaller size gets its title bar back from the DLL. Only when
 -- the Community Patch is loaded with the game (a modpack): through the Mods menu its DLL comes later, and the menus
 -- would show a window with a title bar until then.
--- Included by FrontEnd.lua and OptionsMenu.lua of VPUI and of EUI (UI_bc1): every install with EUI has VPUI too.
+-- Included by VPUI's FrontEnd.lua (which is also used with EUI) and by the OptionsMenu.lua of VPUI and of EUI (UI_bc1):
+-- every install with EUI has VPUI too.
 
 local COMMUNITY_PATCH_ID = "d1b6328c-ff44-4b0d-aad7-c657f83610cd";
 local bAvailable;
@@ -145,7 +146,7 @@ end
 -- The Options screen's Fullscreen check box: borderless fullscreen, or a window of the largest size in
 -- tWindowSizes ({x=, y=}, largest first) that leaves room for its title bar and the taskbar (or three quarters of
 -- the screen when none does). False when the check box keeps the game's meaning
-function BorderlessFullscreen.OnFullscreen( bIsChecked, tWindowSizes )
+function BorderlessFullscreen.HandleFullscreenToggle( bIsChecked, tWindowSizes )
 	if not BorderlessFullscreen.IsAvailable() then
 		return false;
 	end

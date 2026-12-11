@@ -1172,7 +1172,7 @@ Controls.FadeShadowsCheck:RegisterCheckHandler( OnFadeShadows );
 ----------------------------------------------------------------
 function OnFullscreen( bIsChecked )
 	-- Borderless fullscreen, or a window that leaves room for the taskbar
-	if BorderlessFullscreen.OnFullscreen( bIsChecked, m_WindowResList ) then
+	if BorderlessFullscreen.HandleFullscreenToggle( bIsChecked, m_WindowResList ) then
 		return;
 	end
 	OptionsManager.SetFullscreen_Cached( bIsChecked );
