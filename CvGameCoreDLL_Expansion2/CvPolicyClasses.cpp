@@ -287,6 +287,7 @@ CvPolicyEntry::CvPolicyEntry(void):
 	m_iFranchisePressure(0),
 	m_piYieldFromUnitProduction(NULL),
 	m_piYieldFromBorderGrowth(NULL),
+	m_piYieldFromBorderGrowthEraScaling(NULL),
 	m_piYieldGPExpend(NULL),
 	m_iGarrisonsOccupiedUnhappinessMod(0),
 	m_iTradeReligionModifier(0),
@@ -422,6 +423,7 @@ CvPolicyEntry::~CvPolicyEntry(void)
 	SAFE_DELETE_ARRAY(m_piYieldFromTechRetroactive);
 	SAFE_DELETE_ARRAY(m_piYieldFromUnitProduction);
 	SAFE_DELETE_ARRAY(m_piYieldFromBorderGrowth);
+	SAFE_DELETE_ARRAY(m_piYieldFromBorderGrowthEraScaling);
 	SAFE_DELETE_ARRAY(m_piYieldGPExpend);
 	SAFE_DELETE_ARRAY(m_piConquerorYield);
 	SAFE_DELETE_ARRAY(m_piFounderYield);
@@ -802,7 +804,8 @@ bool CvPolicyEntry::CacheResults(Database::Results& kResults, CvDatabaseUtility&
 	kUtility.SetYields(m_piYieldFromTech, "Policy_YieldFromTech", "PolicyType", szPolicyType);
 	kUtility.SetYields(m_piYieldFromTechRetroactive, "Policy_YieldFromTechRetroactive", "PolicyType", szPolicyType);
 	kUtility.SetYields(m_piYieldFromUnitProduction, "Policy_YieldFromUnitProduction", "PolicyType", szPolicyType);
-	kUtility.SetYields(m_piYieldFromBorderGrowth, "Policy_YieldFromBorderGrowth", "PolicyType", szPolicyType);
+	kUtility.SetYields(m_piYieldFromBorderGrowth, "Policy_YieldFromBorderGrowth", "PolicyType", szPolicyType, "(IsEraScaling='false' or IsEraScaling='0')");
+	kUtility.SetYields(m_piYieldFromBorderGrowthEraScaling, "Policy_YieldFromBorderGrowth", "PolicyType", szPolicyType, "(IsEraScaling='true' or IsEraScaling='1')");
 	kUtility.SetYields(m_piYieldGPExpend, "Policy_YieldGPExpend", "PolicyType", szPolicyType);
 	kUtility.SetYields(m_piConquerorYield, "Policy_ConquerorYield", "PolicyType", szPolicyType);
 	kUtility.SetYields(m_piFounderYield, "Policy_FounderYield", "PolicyType", szPolicyType);
@@ -3105,6 +3108,13 @@ int CvPolicyEntry::GetYieldFromBorderGrowth(int i) const
 	PRECONDITION(i < NUM_YIELD_TYPES, "Index out of bounds");
 	PRECONDITION(i > -1, "Index out of bounds");
 	return m_piYieldFromBorderGrowth[i];
+}
+/// Does this Policy grant yields from border growth that scale with Era?
+int CvPolicyEntry::GetYieldFromBorderGrowthEraScaling(int i) const
+{
+	PRECONDITION(i < NUM_YIELD_TYPES, "Index out of bounds");
+	PRECONDITION(i > -1, "Index out of bounds");
+	return m_piYieldFromBorderGrowthEraScaling[i];
 }
 /// Does this Policy grant yields from expending GPs?
 int CvPolicyEntry::GetYieldGPExpend(int i) const

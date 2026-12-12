@@ -624,6 +624,7 @@ CvPlayer::CvPlayer() :
 	, m_aiYieldFromWorldWonderConstruction()
 	, m_aiYieldFromTech()
 	, m_aiYieldFromBorderGrowth()
+	, m_aiYieldFromBorderGrowthEraScaling()
 	, m_aiYieldGPExpend()
 	, m_aiConquerorYield()
 	, m_aiFounderYield()
@@ -1750,6 +1751,8 @@ void CvPlayer::reset(PlayerTypes eID, bool bConstructorCall)
 
 	m_aiYieldFromBorderGrowth.clear();
 	m_aiYieldFromBorderGrowth.resize(NUM_YIELD_TYPES, 0);
+	m_aiYieldFromBorderGrowthEraScaling.clear();
+	m_aiYieldFromBorderGrowthEraScaling.resize(NUM_YIELD_TYPES, 0);
 
 	m_aiYieldGPExpend.clear();
 	m_aiYieldGPExpend.resize(NUM_YIELD_TYPES, 0);
@@ -26771,13 +26774,13 @@ void CvPlayer::doInstantYield(InstantYieldType iType, bool bCityFaith, GreatPers
 				}
 				case INSTANT_YIELD_TYPE_BORDERS:
 				{
-					int iScaleValue = pLoopCity->GetYieldFromBorderGrowth(eYield) + GetPlayerTraits()->GetYieldFromTileEarn(eYield);
+					int iScaleValue = pLoopCity->GetYieldFromBorderGrowth(eYield) + GetPlayerTraits()->GetYieldFromTileEarn(eYield) + getYieldFromBorderGrowthEraScaling(eYield);
 
 					iScaleValue *= iEra;
 
 					iValue += iScaleValue;
 
-					// Policy yields from border growth don't scale with Era
+					// Policy yields from border growth scale with Era only where the policy says so (IsEraScaling)
 					iValue += getYieldFromBorderGrowth(eYield);
 
 					if(pReligion)
@@ -35588,6 +35591,31 @@ void CvPlayer::changeYieldFromBorderGrowth(YieldTypes eIndex, int iChange)
 	if (iChange != 0)
 	{
 		m_aiYieldFromBorderGrowth[eIndex] += iChange;
+
+		invalidateYieldRankCache(eIndex);
+
+		if (getTeam() == GC.getGame().getActiveTeam())
+		{
+			GC.GetEngineUserInterface()->setDirty(CityInfo_DIRTY_BIT, true);
+		}
+	}
+}
+
+int CvPlayer::getYieldFromBorderGrowthEraScaling(YieldTypes eIndex) const
+{
+	PRECONDITION(eIndex >= 0, "eIndex is expected to be non-negative (invalid Index)");
+	PRECONDITION(eIndex < NUM_YIELD_TYPES, "eIndex is expected to be within maximum bounds (invalid Index)");
+	return m_aiYieldFromBorderGrowthEraScaling[eIndex];
+}
+
+void CvPlayer::changeYieldFromBorderGrowthEraScaling(YieldTypes eIndex, int iChange)
+{
+	PRECONDITION(eIndex >= 0, "eIndex is expected to be non-negative (invalid Index)");
+	PRECONDITION(eIndex < NUM_YIELD_TYPES, "eIndex is expected to be within maximum bounds (invalid Index)");
+
+	if (iChange != 0)
+	{
+		m_aiYieldFromBorderGrowthEraScaling[eIndex] += iChange;
 
 		invalidateYieldRankCache(eIndex);
 
@@ -44933,6 +44961,7 @@ void CvPlayer::processPolicies(PolicyTypes ePolicy, int iChange)
 		ChangeYieldFromWorldWonderConstruction(eYield, pkPolicyInfo->GetYieldFromWorldWonderConstruction(iI) * iChange);
 		changeYieldFromTech(eYield, pkPolicyInfo->GetYieldFromTech(iI) * iChange);
 		changeYieldFromBorderGrowth(eYield, pkPolicyInfo->GetYieldFromBorderGrowth(iI) * iChange);
+		changeYieldFromBorderGrowthEraScaling(eYield, pkPolicyInfo->GetYieldFromBorderGrowthEraScaling(iI) * iChange);
 		changeYieldGPExpend(eYield, pkPolicyInfo->GetYieldGPExpend(iI) * iChange);
 		changeConquerorYield(eYield, pkPolicyInfo->GetConquerorYield(iI) * iChange);
 		changeReligionYieldRateModifier(eYield, pkPolicyInfo->GetReligionYieldMod(iI) * iChange);
@@ -46245,6 +46274,7 @@ void CvPlayer::Serialize(Player& player, Visitor& visitor)
 	visitor(player.m_aiYieldFromWorldWonderConstruction);
 	visitor(player.m_aiYieldFromTech);
 	visitor(player.m_aiYieldFromBorderGrowth);
+	visitor(player.m_aiYieldFromBorderGrowthEraScaling);
 	visitor(player.m_aiYieldGPExpend);
 	visitor(player.m_aiConquerorYield);
 	visitor(player.m_aiFounderYield);

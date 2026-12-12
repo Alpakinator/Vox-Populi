@@ -320,6 +320,7 @@ public:
 	int GetPressureMod() const;
 	int GetFranchisePressure() const;
 	int GetYieldFromBorderGrowth(int i) const;
+	int GetYieldFromBorderGrowthEraScaling(int i) const;
 	int GetYieldGPExpend(int i) const;
 	int GetGarrisonsOccupiedUnhappinessMod() const;
 	int GetTradeReligionModifier() const;
@@ -764,6 +765,7 @@ private:
 	int m_iFranchisePressure;
 	int* m_piYieldFromUnitProduction;
 	int* m_piYieldFromBorderGrowth;
+	int* m_piYieldFromBorderGrowthEraScaling;
 	int* m_piYieldGPExpend;
 	int m_iGarrisonsOccupiedUnhappinessMod;
 	int m_iTradeReligionModifier;

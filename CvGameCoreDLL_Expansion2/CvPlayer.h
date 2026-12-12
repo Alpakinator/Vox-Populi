@@ -1843,6 +1843,8 @@ public:
 
 	int getYieldFromBorderGrowth(YieldTypes eIndex) const;
 	void changeYieldFromBorderGrowth(YieldTypes eIndex, int iChange);
+	int getYieldFromBorderGrowthEraScaling(YieldTypes eIndex) const;
+	void changeYieldFromBorderGrowthEraScaling(YieldTypes eIndex, int iChange);
 
 	int getYieldGPExpend(YieldTypes eIndex) const;
 	void changeYieldGPExpend(YieldTypes eIndex, int iChange);
@@ -3599,6 +3601,7 @@ protected:
 	std::vector<int> m_aiYieldFromWorldWonderConstruction;
 	std::vector<int> m_aiYieldFromTech;
 	std::vector<int> m_aiYieldFromBorderGrowth;
+	std::vector<int> m_aiYieldFromBorderGrowthEraScaling;
 	std::vector<int> m_aiYieldGPExpend;
 	std::vector<int> m_aiConquerorYield;
 	std::vector<int> m_aiFounderYield;
@@ -4393,6 +4396,7 @@ SYNC_ARCHIVE_VAR(std::vector<int>, m_aiYieldFromWorldWonderConstruction)
 SYNC_ARCHIVE_VAR(std::vector<int>, m_aiYieldChangeFaithPurchasableBuildings)
 SYNC_ARCHIVE_VAR(std::vector<int>, m_aiYieldFromTech)
 SYNC_ARCHIVE_VAR(std::vector<int>, m_aiYieldFromBorderGrowth)
+SYNC_ARCHIVE_VAR(std::vector<int>, m_aiYieldFromBorderGrowthEraScaling)
 SYNC_ARCHIVE_VAR(std::vector<int>, m_aiYieldGPExpend)
 SYNC_ARCHIVE_VAR(std::vector<int>, m_aiConquerorYield)
 SYNC_ARCHIVE_VAR(std::vector<int>, m_aiFounderYield)

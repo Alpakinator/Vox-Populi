@@ -164,11 +164,12 @@
 		<Column name="Yield" type="integer" notnull="true"/>
 	</Table>
 
-	<!-- POLICY: Allows you to define an instant yield granted when border growth occurrs.-->
+	<!-- POLICY: Allows you to define an instant yield granted when border growth occurrs. IsEraScaling: the yield is multiplied by the Era; by default it is not.-->
 	<Table name="Policy_YieldFromBorderGrowth">
 		<Column name="PolicyType" type="text" reference="Policies(Type)"/>
 		<Column name="YieldType" type="text" reference="Yields(Type)"/>
 		<Column name="Yield" type="integer" notnull="true"/>
+		<Column name="IsEraScaling" type="boolean" notnull="true" default="false"/>
 	</Table>
 
 	<!-- POLICY: Allows you to define an instant yield granted when a GP is expended. -->

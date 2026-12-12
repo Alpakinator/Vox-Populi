@@ -4380,15 +4380,16 @@ Firaxis::Array< int, NUM_YIELD_TYPES > CvPolicyAI::WeightPolicyAttributes(CvPlay
 				yield[eYield] += PolicyInfo->GetYieldFromUnitProduction(eYield);
 			}
 		}
-		if (PolicyInfo->GetYieldFromBorderGrowth(eYield) != 0)
+		int iBorderGrowthYield = PolicyInfo->GetYieldFromBorderGrowth(eYield) + PolicyInfo->GetYieldFromBorderGrowthEraScaling(eYield) * max(1, (int)pPlayer->GetCurrentEra());
+		if (iBorderGrowthYield != 0)
 		{
 			if (pPlayerTraits->IsExpansionist() && pPlayerTraits->GetExtraFoundedCityTerritoryClaimRange() == 0)
 			{
-				yield[eYield] += PolicyInfo->GetYieldFromBorderGrowth(eYield) * 2 * iNumCities;
+				yield[eYield] += iBorderGrowthYield * 2 * iNumCities;
 			}
 			else
 			{
-				yield[eYield] += PolicyInfo->GetYieldFromBorderGrowth(eYield) * iNumCities;
+				yield[eYield] += iBorderGrowthYield * iNumCities;
 			}
 		}
 		if (PolicyInfo->GetYieldGPExpend(eYield) != 0)
