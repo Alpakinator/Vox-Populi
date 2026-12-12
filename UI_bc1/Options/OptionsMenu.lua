@@ -1285,7 +1285,8 @@ function OnFSResolutionPull( index )
 
 	OptionsManager.SetWindowResolution_Cached( kResInfo.Width, kResInfo.Height );
 	Controls.WResolutionPull:GetButton():SetText( kResInfo.Width .. "x" .. kResInfo.Height );
-
+	-- Borderless fullscreen at the screen's resolution, the game's own fullscreen at a lower one
+	BorderlessFullscreen.ChooseFullscreenResolution( kResInfo.Width, kResInfo.Height );
 end
 Controls.FSResolutionPull:RegisterSelectionCallback( OnFSResolutionPull );
 

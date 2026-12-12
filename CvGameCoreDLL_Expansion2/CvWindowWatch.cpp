@@ -1,5 +1,6 @@
 #include "CvGameCoreDLLPCH.h"
 #include "CvWindowWatch.h"
+#include <tlhelp32.h>
 
 // must be included after all other headers
 #include "LintFree.h"
@@ -26,7 +27,8 @@
 
 // user32 functions and values that CvGameCoreDLLUtil_Win32Headers.h leaves out (NOUSER)
 extern "C" {
-	__declspec(dllimport) HWND __stdcall FindWindowA(const char* lpClassName, const char* lpWindowName);
+	__declspec(dllimport) HWND __stdcall FindWindowExA(HWND hWndParent, HWND hWndChildAfter, const char* lpszClass, const char* lpszWindow);
+	__declspec(dllimport) DWORD __stdcall GetWindowThreadProcessId(HWND hWnd, DWORD* lpdwProcessId);
 	__declspec(dllimport) int __stdcall GetClassNameA(HWND hWnd, char* lpClassName, int nMaxCount);
 	__declspec(dllimport) HWND __stdcall GetForegroundWindow();
 	__declspec(dllimport) BOOL __stdcall IsWindowVisible(HWND hWnd);
@@ -67,6 +69,7 @@ static HANDLE g_hWindowWatchThread = NULL;
 static bool g_bWindowWatchWine = false;
 static bool g_bWindowWatchModpack = false;	// borderless fullscreen and the window changes for it
 static bool g_bWindowWatchEvent = false;	// only the watch thread touches it
+static DWORD g_dwGameProcess = 0;	// the game window's process: this one, or the game that started the 64-bit patch's server
 
 static bool SameRect(const RECT& a, const RECT& b)
 {
@@ -91,10 +94,45 @@ static void LogGameWindow(const char* szWhat, const RECT& rc)
 	OutputDebugStringA(szMsg);
 }
 
+// This game's window: another copy of the game that runs has a window of the same class
 static bool IsGameWindow(HWND hWnd)
 {
 	char szClass[32];
-	return hWnd && GetClassNameA(hWnd, szClass, sizeof(szClass)) > 0 && strcmp(szClass, kGameWindowClass) == 0;
+	DWORD dwProcess = 0;
+	return hWnd && GetWindowThreadProcessId(hWnd, &dwProcess) && dwProcess == g_dwGameProcess
+		&& GetClassNameA(hWnd, szClass, sizeof(szClass)) > 0 && strcmp(szClass, kGameWindowClass) == 0;
+}
+
+static HWND FindGameWindow()
+{
+	HWND hWnd = NULL;
+	while ((hWnd = FindWindowExA(NULL, hWnd, kGameWindowClass, NULL)) != NULL)
+	{
+		if (IsGameWindow(hWnd))
+			return hWnd;
+	}
+	return NULL;
+}
+
+// The process that started this one, 0 if not found
+static DWORD GetParentProcessId()
+{
+	DWORD dwParent = 0;
+	HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+	if (hSnapshot == INVALID_HANDLE_VALUE)
+		return 0;
+	PROCESSENTRY32W kEntry;
+	kEntry.dwSize = sizeof(kEntry);
+	for (BOOL bMore = Process32FirstW(hSnapshot, &kEntry); bMore; bMore = Process32NextW(hSnapshot, &kEntry))
+	{
+		if (kEntry.th32ProcessID == GetCurrentProcessId())
+		{
+			dwParent = kEntry.th32ParentProcessID;
+			break;
+		}
+	}
+	CloseHandle(hSnapshot);
+	return dwParent;
 }
 
 // Runs on the watch thread, from PeekMessage: the event is queued there and the game's threads do not wait
@@ -107,7 +145,7 @@ static void CALLBACK OnGameWindowEvent(HWINEVENTHOOK, DWORD, HWND hWnd, LONG idO
 // iMoves: moves in a row that did not hold; dwLastMove: when the last one was made
 static void CheckGameWindow(int& iMoves, DWORD& dwLastMove)
 {
-	HWND hWnd = FindWindowA(kGameWindowClass, NULL);
+	HWND hWnd = FindGameWindow();
 	if (!hWnd || !IsWindowVisible(hWnd) || IsIconic(hWnd))
 		return;
 	LONG lStyle = GetWindowLongA(hWnd, kGwlStyle);
@@ -168,13 +206,13 @@ static void CheckGameWindow(int& iMoves, DWORD& dwLastMove)
 
 static DWORD WINAPI WindowWatchThread(LPVOID)
 {
-	// Only under Wine, which moves the window on its own. Whole desktop: in the 64-bit patch this DLL runs in another
-	// process than the game window. (Windows sends a move event for every mouse move.)
+	// Only under Wine, which moves the window on its own, and only for the game window's process (in the 64-bit patch
+	// not this one). (Windows sends a move event for every mouse move.)
 	HWINEVENTHOOK hMoveHook = NULL, hFrontHook = NULL;
 	if (g_bWindowWatchWine)
 	{
-		hMoveHook = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, NULL, OnGameWindowEvent, 0, 0, WINEVENT_OUTOFCONTEXT);
-		hFrontHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, NULL, OnGameWindowEvent, 0, 0, WINEVENT_OUTOFCONTEXT);
+		hMoveHook = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, NULL, OnGameWindowEvent, g_dwGameProcess, 0, WINEVENT_OUTOFCONTEXT);
+		hFrontHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, NULL, OnGameWindowEvent, g_dwGameProcess, 0, WINEVENT_OUTOFCONTEXT);
 	}
 	HANDLE aWait[2] = { g_hWindowWatchQuit, g_hSettingsChange };
 	const DWORD nWait = g_hSettingsChange != INVALID_HANDLE_VALUE ? 2 : 1;
@@ -242,6 +280,14 @@ void StartWindowWatch(const wchar_t* wszConfigIni)
 	}
 	if (!g_bWindowWatchWine && !g_bWindowWatchModpack)
 		return; // nothing to do
+	// The game window's process: this one, or in the 64-bit patch the game, which started the patch's server
+	const wchar_t* wszExeName = wszExe + (dwExeLen < MAX_PATH ? dwExeLen : 0);
+	while (wszExeName > wszExe && wszExeName[-1] != L'\\' && wszExeName[-1] != L'/')
+		wszExeName--;
+	const bool bGameExe = dwExeLen > 0 && dwExeLen < MAX_PATH && _wcsnicmp(wszExeName, L"CivilizationV", 13) == 0;
+	g_dwGameProcess = bGameExe ? GetCurrentProcessId() : GetParentProcessId();
+	if (g_dwGameProcess == 0)
+		return;
 	if (wszConfigIni && wcscpy_s(g_wszGraphicsIni, _countof(g_wszGraphicsIni), wszConfigIni) == 0)
 	{
 		size_t iDir = wcslen(g_wszGraphicsIni);
