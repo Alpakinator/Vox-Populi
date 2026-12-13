@@ -56,6 +56,8 @@ New utility functions from VP, some originally from Communitas map:
 * Plot_GetPlotCoordinatesInCircle(pPlot, iMinR, iMaxR)
 * Plot_GetFertilityInRange(plot, range, yieldID)
 * Plot_GetFertility(plot, yieldID, ignoreStrategics)
+* Plot_StartCachingFertility()
+* Plot_StopCachingFertility()
 * IsTropical(y)
 * IsBetween(lower, mid, upper)
 * Constrain(lower, mid, upper)
@@ -638,42 +640,53 @@ local function Plot_GetPlotsOrCoordinatesInCircle(pPlot, iMinR, iMaxR, bReturnPl
 		iMinR, iMaxR = 1, iMinR;
 	end
 
+	-- Read once: every call into the game costs, and these do not change during the walk.
 	local iMapW, iMapH = Map.GetGridSize();
+	local bWrapX, bWrapY = Map.IsWrapX(), Map.IsWrapY();
 	local iX = pPlot:GetX();
 	local iY = pPlot:GetY();
 
-	return coroutine.wrap(function ()
-		for iRadius = iMinR, iMaxR do
-			-- Locate the plot within this ring that is due West of the center plot
-			local iCurrentX = iX - iRadius;
-			local iCurrentY = iY;
-
-			-- Now loop through the six directions, moving iRadius number of times per direction.
-			-- This effectively goes through all plots on the ring.
-			for iDirection = 1, 6 do
-				for _ = 1, iRadius do
-					-- Must account for hex factor.
-					local adjustment;
-				 	if iCurrentY % 2 ~= 0 then
-						adjustment = tAdjustmentForOddY[iDirection];
-					else
-						adjustment = tAdjustmentForEvenY[iDirection];
-					end
-
-					iCurrentX, iCurrentY = ApplyHexAdjustment(iCurrentX, iCurrentY, adjustment);
-
-					-- Make sure the plot exists
-					if iCurrentX >= 0 and iCurrentX < iMapW and iCurrentY >= 0 and iCurrentY < iMapH then
-						if bReturnPlots then
-							coroutine.yield(Map.GetPlot(iCurrentX, iCurrentY), iRadius);
-						else
-							coroutine.yield(iCurrentX, iCurrentY, iRadius);
-						end
-					end
+	-- Walk each ring from the plot due West of the center, moving iRadius times in each of the
+	-- six directions, one plot per call: a plain iterator rather than a coroutine, cheaper to
+	-- make, and in the same order.
+	local iRadius, iDirection, iStep = iMinR, 1, 0;
+	local iCurrentX, iCurrentY = iX - iRadius, iY;
+	return function ()
+		while iRadius <= iMaxR do
+			if iStep < iRadius then
+				iStep = iStep + 1;
+				-- Must account for hex factor.
+				local adjustment;
+				if iCurrentY % 2 ~= 0 then
+					adjustment = tAdjustmentForOddY[iDirection];
+				else
+					adjustment = tAdjustmentForEvenY[iDirection];
 				end
+				-- As ApplyHexAdjustment does it.
+				iCurrentX = iCurrentX + adjustment[1];
+				iCurrentY = iCurrentY + adjustment[2];
+				if bWrapX then
+					iCurrentX = iCurrentX % iMapW;
+				end
+				if bWrapY then
+					iCurrentY = iCurrentY % iMapH;
+				end
+
+				-- Make sure the plot exists
+				if iCurrentX >= 0 and iCurrentX < iMapW and iCurrentY >= 0 and iCurrentY < iMapH then
+					if bReturnPlots then
+						return Map.GetPlot(iCurrentX, iCurrentY), iRadius;
+					end
+					return iCurrentX, iCurrentY, iRadius;
+				end
+			elseif iDirection < 6 then
+				iDirection, iStep = iDirection + 1, 0;
+			else
+				iRadius, iDirection, iStep = iRadius + 1, 1, 0;
+				iCurrentX, iCurrentY = iX - iRadius, iY;
 			end
 		end
-	end);
+	end;
 end
 
 --- Generate an iterator that loops through all plots that are `iMinR` to `iMaxR` tiles (inclusive) from `pPlot`.<br>
@@ -696,6 +709,10 @@ function Plot_GetPlotCoordinatesInCircle(pPlot, iMinR, iMaxR)
 	return Plot_GetPlotsOrCoordinatesInCircle(pPlot, iMinR, iMaxR, false);
 end
 
+--- Each plot's fertility while Plot_StartCachingFertility is in effect: by key (a yield ID, or "all"),
+--- then by plot index. Nil when not caching.
+local tFertilityCache;
+
 --- Get the total fertility within range of the specific plot. Mainly used for City-State and Natural Wonder site evaluation.
 --- @param plot Plot
 --- @param range integer
@@ -703,10 +720,44 @@ end
 --- @return number
 function Plot_GetFertilityInRange(plot, range, yieldID)
 	local value = 0;
-	for nearPlot, distance in Plot_GetPlotsInCircle(plot, range) do
-		value = value + Plot_GetFertility(nearPlot, yieldID) / math.max(1, distance);
+	local tCache;
+	if tFertilityCache then
+		local key = yieldID or "all";
+		tCache = tFertilityCache[key];
+		if not tCache then
+			tCache = {};
+			tFertilityCache[key] = tCache;
+		end
+	end
+	for iX, iY, distance in Plot_GetPlotCoordinatesInCircle(plot, range) do
+		local fertility;
+		if tCache then
+			local iIndex = iY * tFertilityCache.iW + iX;
+			fertility = tCache[iIndex];
+			if not fertility then
+				fertility = Plot_GetFertility(Map.GetPlot(iX, iY), yieldID);
+				tCache[iIndex] = fertility;
+			end
+		else
+			fertility = Plot_GetFertility(Map.GetPlot(iX, iY), yieldID);
+		end
+		value = value + fertility / math.max(1, distance);
 	end
 	return value;
+end
+
+--- Make Plot_GetFertilityInRange work out each plot's fertility once and remember it, until
+--- Plot_StopCachingFertility. For a scan of many sites with overlapping ranges, which would
+--- otherwise ask the game for every plot's terrain, feature, resource and yields again and again.<br>
+--- Only while no plot changes: placing anything that changes a plot's fertility in between
+--- would leave the remembered value out of date.
+function Plot_StartCachingFertility()
+	tFertilityCache = {iW = Map.GetGridSize()};
+end
+
+--- End what Plot_StartCachingFertility started.
+function Plot_StopCachingFertility()
+	tFertilityCache = nil;
 end
 
 --- Get the fertility of a specific plot. Mainly used for City-State and Natural Wonder site evaluation.

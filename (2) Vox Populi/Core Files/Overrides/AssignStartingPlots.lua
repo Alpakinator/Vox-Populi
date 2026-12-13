@@ -4359,7 +4359,10 @@ function ASP:GenerateNaturalWondersCandidatePlotLists(target_number)
 	end
 
 	-- Extracted from this function for easy override since some maps may only place selected NW.
+	-- The scan changes no plot, and its sites' fertility ranges overlap: each plot's is worked out once.
+	Plot_StartCachingFertility();
 	local tEligibilityLists = self:GenerateCandidatePlotListsForSpecificNW();
+	Plot_StopCachingFertility();
 
 	-- Eligibility will affect which NWs can be used, and number of candidates will affect placement order.
 	local iCanBeWonder = {};
@@ -5045,8 +5048,10 @@ function ASP:PlaceCityStateInRegion(city_state_number, region_number)
 	while not placed_city_state and not reached_middle do
 		-- Send the remaining unprocessed portion of the region to be processed.
 		local nextWX, nextSY, nextWid, nextHei;
+		Plot_StartCachingFertility(); -- The section scan changes no plot.
 		eligible_coastal, eligible_inland, nextWX, nextSY, nextWid, nextHei, reached_middle =
 			self:ObtainNextSectionInRegion(curWX, curSY, curWid, curHei, iAreaID, false, false); -- Don't force it. Yet.
+		Plot_StopCachingFertility();
 		curWX, curSY, curWid, curHei = nextWX, nextSY, nextWid, nextHei;
 		-- Attempt to place city state using the two plot lists received from the last call.
 		x, y, placed_city_state = self:PlaceCityState(eligible_coastal, eligible_inland, false, false); -- Don't need to re-check collisions.
@@ -5088,7 +5093,10 @@ function ASP:PlaceCityStates()
 	-- This is because some city state placements are made in compensation for drawing
 	-- the short straw in regard to multiple regions being assigned the same luxury type.
 
+	-- No plot changes until the first city state is placed (which clears ice next to it).
+	Plot_StartCachingFertility();
 	self:AssignCityStatesToRegionsOrToUninhabited();
+	Plot_StopCachingFertility();
 
 	print("-"); print("--- City State Placement Results ---");
 
@@ -5145,6 +5153,7 @@ function ASP:PlaceCityStates()
 	if self.iNumCityStatesDiscarded > 0 then
 		-- Assemble a global plot list of eligible City State sites that remain.
 		local cs_last_chance_plot_list = {};
+		Plot_StartCachingFertility(); -- The scan changes no plot.
 		for y = 0, iH - 1 do
 			for x = 0, iW - 1 do
 				if self:CanPlaceCityStateAt(x, y, -1, false, false) then
@@ -5153,6 +5162,7 @@ function ASP:PlaceCityStates()
 				end
 			end
 		end
+		Plot_StopCachingFertility();
 		local iNumLastChanceCandidates = table.maxn(cs_last_chance_plot_list);
 		-- If any eligible sites were found anywhere on the map, place as many of the remaining CS as possible.
 		if iNumLastChanceCandidates > 0 then
